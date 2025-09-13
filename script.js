@@ -1,126 +1,164 @@
-// ===================== CONFIG =====================
-// 👉 Coloca aquí tu API Key de OpenWeatherMap
-const API_KEY = "TU_API_KEY";
+// ------------------------------
+// 🎮 Juego de Memoria en JS
+// ------------------------------
+
+// Lista de emojis (6 pares → 12 cartas)
+const emojis = ["🍎","🍌","🍇","🍓","🍉","🍍"];
+let cartas = [...emojis, ...emojis]; // duplicamos para formar pares
+
+// Variables de control
+let primeraCarta = null;
+let segundaCarta = null;
+let bloqueo = false;
+let intentos = 0;
+let paresEncontrados = 0;
+
+// Temporizador
+let tiempo = 0;
+let temporizador = null;
+let juegoIniciado = false;
+let limiteTiempo = 60; // ⏳límite de segundos
+document.getElementById("limite").textContent = limiteTiempo;
 // Referencias al DOM
-const popup = document.getElementById("popup");
-const okBtn = document.getElementById("okBtn");
-const loading = document.createElement("p");
-loading.id = "loading";
-document.body.appendChild(loading);
-const card = document.createElement("div");
-card.className = "card hidden";
-document.body.appendChild(card);
-const searchBox = document.createElement("div");
-searchBox.className = "hidden searchBox";
-searchBox.innerHTML = `
-<input type="text" id="cityInput" placeholder="Escribe tu ciudad">
-<button id="searchBtn"><i class="fas fa-search"></i> Buscar</button>
-`;
-document.body.appendChild(searchBox);
-const cityInput = searchBox.querySelector("#cityInput");
-const searchBtn = searchBox.querySelector("#searchBtn");
-// ===================== EVENTOS =====================
-okBtn.addEventListener("click", () => {
- popup.classList.add("hidden");
- solicitarUbicacion();
-});
-searchBtn.addEventListener("click", () => {
- if (cityInput.value.trim() !== "") {
-   getWeatherByCity(cityInput.value.trim());
- }
-});
-// ===================== FUNCIONES =====================
-function solicitarUbicacion() {
- if (navigator.geolocation) {
-   loading.textContent = "🔍 Solicitando permiso de ubicación...";
-   navigator.geolocation.getCurrentPosition(
-     (pos) => {
-       const lat = pos.coords.latitude;
-       const lon = pos.coords.longitude;
-       loading.textContent = "📡 Ubicación aceptada. Obteniendo clima...";
-       getWeather(lat, lon);
-     },
-     (err) => {
-       manejarErrores(err);
-     }
-   );
- } else {
-   loading.textContent = "⚠️ Geolocalización no soportada.";
- }
+const tablero = document.getElementById("tablero");
+const intentosHTML = document.getElementById("intentos");
+const tiempoHTML = document.getElementById("tiempo");
+const victoria = document.getElementById("victoria");
+const finalIntentos = document.getElementById("final-intentos");
+const finalTiempo = document.getElementById("final-tiempo");
+const btnReiniciar = document.getElementById("reiniciar");
+
+// ------------------------------
+// 🔀 Mezclar cartas (Fisher-Yates)
+// ------------------------------
+function mezclar(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    let j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
 }
-function manejarErrores(err) {
- if (err.code === 1) {
-   loading.textContent = "❌ Permiso denegado. Ingresa tu ciudad:";
- } else if (err.code === 2) {
-   loading.textContent = "⚠️ No se pudo determinar tu ubicación.";
- } else if (err.code === 3) {
-   loading.textContent = "⌛ Tiempo de espera agotado.";
- } else {
-   loading.textContent = "❌ Error desconocido.";
- }
- searchBox.classList.remove("hidden");
+
+// ------------------------------
+// 🃏 Crear tablero
+// ------------------------------
+function crearTablero() {
+  tablero.innerHTML = "";
+  cartas = mezclar(cartas);
+
+  cartas.forEach((emoji) => {
+    const carta = document.createElement("div");
+    carta.classList.add("carta");
+    carta.dataset.valor = emoji;
+
+    carta.innerHTML = `
+      <div class="carta-inner">
+        <div class="carta-front">${emoji}</div>
+        <div class="carta-back">❓</div>
+      </div>
+    `;
+
+    carta.addEventListener("click", () => voltearCarta(carta));
+    tablero.appendChild(carta);
+  });
 }
-async function getWeather(lat, lon) {
- try {
-   loading.textContent = "⏳ Cargando clima...";
-   const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric&lang=es`;
-   const res = await fetch(url);
-   const data = await res.json();
-   mostrarClima(data);
- } catch {
-   loading.textContent = "⚠️ Error al obtener datos del clima.";
- }
+
+// ------------------------------
+// ⏱️ Temporizador con límite
+// ------------------------------
+function iniciarTemporizador() {
+  if (!juegoIniciado) {
+    juegoIniciado = true;
+    temporizador = setInterval(() => {
+      tiempo++;
+      tiempoHTML.textContent = tiempo;
+
+      // ⏳ Si se acaba el tiempo
+      if (tiempo >= limiteTiempo) {
+        clearInterval(temporizador);
+        alert("⏳ Se acabó el tiempo. El juego se reiniciará.");
+        reiniciarJuego();
+      }
+    }, 1000);
+  }
 }
-async function getWeatherByCity(city) {
- try {
-   loading.textContent = "⏳ Cargando clima...";
-   const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric&lang=es`;
-   const res = await fetch(url);
-   const data = await res.json();
-   if (data.cod === "404") {
-     loading.textContent = "⚠️ Ciudad no encontrada.";
-   } else {
-     mostrarClima(data);
-   }
- } catch {
-   loading.textContent = "⚠️ Error al obtener datos del clima.";
- }
+
+// ------------------------------
+// 🔄 Reiniciar juego
+// ------------------------------
+function reiniciarJuego() {
+  intentos = 0;
+  paresEncontrados = 0;
+  tiempo = 0;
+  juegoIniciado = false;
+  clearInterval(temporizador);
+
+  intentosHTML.textContent = 0;
+  tiempoHTML.textContent = 0;
+  victoria.classList.add("oculto");
+
+  crearTablero();
 }
-function mostrarClima(data) {
- loading.textContent = "";
- card.classList.remove("hidden");
- const temp = Math.round(data.main.temp);
- const feels = Math.round(data.main.feels_like);
- const desc = data.weather[0].description;
- const humidity = data.main.humidity;
- const wind = data.wind.speed;
- const icon = data.weather[0].icon;
- card.innerHTML = `
-<h2>${data.name}, ${data.sys.country}</h2>
-<img src="https://openweathermap.org/img/wn/${icon}@2x.png" alt="icono clima">
-<p><strong>${temp}°C</strong> (Sensación: ${feels}°C)</p>
-<p>${desc.toUpperCase()}</p>
-<p>💧 Humedad: ${humidity}%</p>
-<p>🌬️ Viento: ${wind} m/s</p>
- `;
- cambiarFondo(data.weather[0].main);
+
+// ------------------------------
+// 🎴 Voltear carta
+// ------------------------------
+function voltearCarta(carta) {
+  if (bloqueo || carta.classList.contains("volteada")) return;
+
+  iniciarTemporizador();
+  carta.classList.add("volteada");
+
+  if (!primeraCarta) {
+    primeraCarta = carta;
+  } else if (!segundaCarta) {
+    segundaCarta = carta;
+    intentos++;
+    intentosHTML.textContent = intentos;
+
+    verificarPareja();
+  }
 }
-function cambiarFondo(clima) {
- switch (clima.toLowerCase()) {
-   case "clear":
-     document.body.style.background = "linear-gradient(to right, #00c6ff, #0072ff)";
-     break;
-   case "rain":
-     document.body.style.background = "linear-gradient(to right, #3a3d40, #181719)";
-     break;
-   case "clouds":
-     document.body.style.background = "linear-gradient(to right, #bdc3c7, #2c3e50)";
-     break;
-   case "snow":
-     document.body.style.background = "linear-gradient(to right, #e6e9f0, #eef1f5)";
-     break;
-   default:
-     document.body.style.background = "linear-gradient(45deg, red, green, blue)";
-     break;
- }
+
+// ------------------------------
+// ✅ Verificar pareja
+// ------------------------------
+function verificarPareja() {
+  const valor1 = primeraCarta.dataset.valor;
+  const valor2 = segundaCarta.dataset.valor;
+
+  if (valor1 === valor2) {
+    paresEncontrados++;
+    primeraCarta = null;
+    segundaCarta = null;
+
+    if (paresEncontrados === emojis.length) {
+      ganar();
+    }
+  } else {
+    bloqueo = true;
+    setTimeout(() => {
+      primeraCarta.classList.remove("volteada");
+      segundaCarta.classList.remove("volteada");
+      primeraCarta = null;
+      segundaCarta = null;
+      bloqueo = false;
+    }, 1000);
+  }
 }
+
+// ------------------------------
+// 🏆 Victoria
+// ------------------------------
+function ganar() {
+  clearInterval(temporizador);
+  finalIntentos.textContent = intentos;
+  finalTiempo.textContent = tiempo;
+  victoria.classList.remove("oculto");
+}
+
+// ------------------------------
+// 🚀 Inicializar
+// ------------------------------
+btnReiniciar.addEventListener("click", reiniciarJuego);
+reiniciarJuego();
